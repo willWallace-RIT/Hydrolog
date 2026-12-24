@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HydroLog — Local Water Usage Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Configure Tailwind with Inter typography and custom semantic tokens
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'Liberation Mono', 'Courier New', 'monospace']
+          },
+          colors: {
+            ocean: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              200: '#bae6fd',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              800: '#075985',
+              900: '#0c4a6e'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Subtle scrollbar & smooth transitions */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col selection:bg-sky-200 selection:text-sky-900">
+  <!-- Top Navigation & Global Controls -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- Water Droplet SVG Icon -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 truncate">HydroLog</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200">
+              Local JSON
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 truncate">Private household water activity &amp; volume calculator</p>
+        </div>
+      </div>
+
+      <!-- Unit Toggle & JSON Actions -->
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <!-- Unit Switcher (US Gallons / Liters) -->
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200" role="group" aria-label="Volume unit">
+          <button
+            type="button"
+            id="unitGalBtn"
+            class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer bg-white text-sky-700 shadow-sm"
+          >
+            GAL
+          </button>
+          <button
+            type="button"
+            id="unitLBtn"
+            class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900"
+          >
+            L
+          </button>
+        </div>
+
+        <!-- JSON Inspector Drawer Button -->
+        <button
+          type="button"
+          id="openJsonDrawerBtn"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-900 text-white hover:bg-slate-800 transition shadow-sm cursor-pointer"
+          title="Inspect, Export, or Import JSON"
+        >
+          <svg class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 8l4 4-4 4M7 8l-4 4 4 4M14 4l-4 16" />
+          </svg>
+          <span class="hidden md:inline">JSON Data</span>
+        </button>
+
+        <!-- Quick Export JSON Button -->
+        <button
+          type="button"
+          id="quickExportBtn"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 transition cursor-pointer"
+          title="Download JSON file"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span class="hidden sm:inline">Export</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Inline Notification Toast Banner -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 max-w-sm w-full pointer-events-none opacity-0 translate-y-2 transition-all duration-200">
+    <div id="toastCard" class="pointer-events-auto rounded-2xl shadow-lg border px-4 py-3 flex items-start gap-3 bg-white border-slate-200 text-slate-800">
+      <div id="toastIcon" class="mt-0.5 shrink-0 text-sky-600"></div>
+      <div class="flex-1 text-sm font-medium" id="toastMessage"></div>
+      <button type="button" id="toastCloseBtn" class="text-slate-400 hover:text-slate-600 text-xs font-semibold cursor-pointer">✕</button>
+    </div>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <!-- Top Summary KPI Strip -->
+    <section aria-label="Water usage summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Today's Usage Card -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Today's Usage</span>
+          <span class="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center text-sm font-bold">💧</span>
+        </div>
+        <div class="mt-3">
+          <div class="flex items-baseline gap-1.5">
+            <span id="kpiTodayVolume" class="text-3xl font-bold tracking-tight text-slate-900">0.0</span>
+            <span id="kpiTodayUnit" class="text-sm font-semibold text-slate-500">gal</span>
+          </div>
+          <p id="kpiTodaySub" class="text-xs text-slate-500 mt-1">0 activities logged today</p>
+        </div>
+      </div>
+
+      <!-- Daily Goal Progress Card -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Daily Target</span>
+          <div class="flex items-center gap-1">
+            <input
+              type="number"
+              id="dailyGoalInput"
+              min="1"
+              max="2000"
+              step="1"
+              class="w-16 px-2 py-0.5 text-xs font-semibold text-right rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+              aria-label="Daily water goal"
+            />
+            <span id="goalUnitLabel" class="text-xs font-medium text-slate-500">gal</span>
+          </div>
+        </div>
+        <div class="mt-3">
+          <div class="flex items-baseline justify-between">
+            <span id="kpiGoalPercent" class="text-2xl font-bold text-slate-900">0%</span>
+            <span id="kpiGoalStatus" class="text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">Within target</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden mt-2.5">
+            <div id="kpiGoalBar" class="h-full bg-sky-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cumulative All-Time Usage Card -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">All-Time Total</span>
+          <span class="w-8 h-8 rounded-lg bg-cyan-50 text-cyan-700 flex items-center justify-center text-sm font-bold">∑</span>
+        </div>
+        <div class="mt-3">
+          <div class="flex items-baseline gap-1.5">
+            <span id="kpiTotalVolume" class="text-3xl font-bold tracking-tight text-slate-900">0.0</span>
+            <span id="kpiTotalUnit" class="text-sm font-semibold text-slate-500">gal</span>
+          </div>
+          <p id="kpiTotalEntries" class="text-xs text-slate-500 mt-1">0 total logged entries</p>
+        </div>
+      </div>
+
+      <!-- Top Activity Card -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Top Category</span>
+          <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center text-sm font-bold">★</span>
+        </div>
+        <div class="mt-3">
+          <div id="kpiTopCategory" class="text-xl font-bold text-slate-900 truncate">—</div>
+          <p id="kpiTopShare" class="text-xs text-slate-500 mt-1">Log an activity to see breakdown</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary Workspace: Activity Logger (Left) + Breakdown & Log (Right) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left Column: Activity Preset Selector & Logger Form (5 cols) -->
+      <section aria-label="Log water activity" class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-sm space-y-5">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div>
+            <h2 id="formHeading" class="text-base sm:text-lg font-bold text-slate-900">Log Water Activity</h2>
+            <p class="text-xs text-slate-500">Choose a preset, adjust rate/quantity if needed, and save.</p>
+          </div>
+          <button
+            type="button"
+            id="cancelEditBtn"
+            class="hidden text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg transition cursor-pointer"
+          >
+            Cancel Edit
+          </button>
+        </div>
+
+        <!-- Activity Preset Grid -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2.5">
+            1. Select Activity Preset
+          </label>
+          <div id="presetGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5">
+            <!-- Populated dynamically via JS -->
+          </div>
+        </div>
+
+        <!-- Activity Configuration Form -->
+        <form id="activityForm" class="space-y-4">
+          <input type="hidden" id="editingEntryId" value="" />
+          <input type="hidden" id="selectedPresetId" value="shower" />
+
+          <!-- Quantity / Duration Input -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label id="quantityLabel" for="quantityInput" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                Duration (minutes)
+              </label>
+              <input
+                type="number"
+                id="quantityInput"
+                min="0.01"
+                step="any"
+                required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 transition"
+              />
+            </div>
+
+            <!-- Editable Rate / Volume Per Unit Input -->
+            <div>
+              <label id="rateLabel" for="rateInput" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                Flow Rate (GPM)
+              </label>
+              <div class="relative">
+                <input
+                  type="number"
+                  id="rateInput"
+                  min="0.001"
+                  step="any"
+                  required
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 transition"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Optional Date & Time Picker -->
+          <div>
+            <label for="timestampInput" class="block text-xs font-semibold text-slate-700 mb-1.5">
+              Date &amp; Time
+            </label>
+            <input
+              type="datetime-local"
+              id="timestampInput"
+              required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 transition"
+            />
+          </div>
+
+          <!-- Optional Note -->
+          <div>
+            <label for="notesInput" class="block text-xs font-semibold text-slate-700 mb-1.5">
+              Notes <span class="text-slate-400 font-normal">(optional)</span>
+            </label>
+            <input
+              type="text"
+              id="notesInput"
+              maxlength="140"
+              placeholder="e.g., Morning hot shower, pasta pot, reusable bottle..."
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 transition"
+            />
+          </div>
+
+          <!-- Live Calculated Volume Preview Box -->
+          <div class="rounded-xl bg-sky-50/80 border border-sky-200/80 p-3.5 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-semibold text-sky-900">Calculated Volume</div>
+              <div id="calcFormulaText" class="text-[11px] text-sky-700 mt-0.5">8 min × 2.0 GPM</div>
+            </div>
+            <div class="text-right">
+              <div id="calcPrimaryOutput" class="text-xl font-bold text-sky-950">16.00 gal</div>
+              <div id="calcSecondaryOutput" class="text-xs font-medium text-sky-700">60.57 L</div>
+            </div>
+          </div>
+
+          <!-- Submit Button -->
+          <button
+            type="submit"
+            id="submitActivityBtn"
+            class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-700 hover:to-cyan-700 text-white font-semibold text-sm shadow-sm hover:shadow transition cursor-pointer flex items-center justify-center gap-2"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span id="submitBtnText">Save Activity to Log</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Right Column: Category Breakdown + Activity Log (7 cols) -->
+      <div class="lg:col-span-7 space-y-6">
+        <!-- Breakdown by Activity Type -->
+        <section aria-label="Usage breakdown by activity" class="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">Usage Breakdown by Activity</h2>
+              <p class="text-xs text-slate-500">Share of total logged water across categories</p>
+            </div>
+            <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs font-medium">
+              <button type="button" id="scopeAllBtn" class="px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-sm cursor-pointer">
+                All Time
+              </button>
+              <button type="button" id="scopeTodayBtn" class="px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer">
+                Today Only
+              </button>
+            </div>
+          </div>
+
+          <div id="breakdownContainer" class="space-y-3.5">
+            <!-- Populated dynamically via JS -->
+          </div>
+        </section>
+
+        <!-- Logged Activities List / Table -->
+        <section aria-label="Logged activities" class="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">Activity Log</h2>
+              <p class="text-xs text-slate-500">Saved locally in your browser &amp; ready to export as JSON</p>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <select
+                id="filterCategorySelect"
+                aria-label="Filter by category"
+                class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+              >
+                <option value="ALL">All Categories</option>
+              </select>
+
+              <button
+                type="button"
+                id="clearAllBtn"
+                class="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition cursor-pointer"
+              >
+                Clear All
+              </button>
+            </div>
+          </div>
+
+          <!-- Responsive Table / List Wrapper -->
+          <div class="overflow-x-auto -mx-2 px-2">
+            <table class="w-full text-left border-collapse min-w-[540px]">
+              <thead>
+                <tr class="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th class="py-2.5 pr-3">Activity</th>
+                  <th class="py-2.5 px-3">Quantity / Rate</th>
+                  <th class="py-2.5 px-3">Volume</th>
+                  <th class="py-2.5 px-3">When</th>
+                  <th class="py-2.5 pl-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="activityTableBody" class="divide-y divide-slate-100 text-sm">
+                <!-- Populated dynamically via JS -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Empty State -->
+          <div id="emptyLogState" class="hidden text-center py-10 px-4">
+            <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto mb-3 text-xl">
+              🚿
+            </div>
+            <h3 class="text-sm font-bold text-slate-800">No water activities logged yet</h3>
+            <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+              Select a preset on the left (like Showering, Washing Dishes, or Toilet Flush) to log your first entry and calculate usage.
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- JSON Data Drawer / Modal (Inspect, Export, Import) -->
+  <div id="jsonModalBackdrop" class="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-slate-900">JSON Storage &amp; Schema Inspector</h3>
+          <p class="text-xs text-slate-500">View live JSON, download a backup file, or import/merge JSON entries.</p>
+        </div>
+        <button
+          type="button"
+          id="closeJsonModalBtn"
+          class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center font-semibold cursor-pointer"
+          aria-label="Close JSON modal"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- Modal Tabs -->
+      <div class="px-5 pt-3 border-b border-slate-100 flex gap-2 bg-slate-50/60">
+        <button type="button" id="tabInspectBtn" class="px-3.5 py-2 text-xs font-semibold rounded-t-xl bg-white text-sky-700 border-t border-x border-slate-200 cursor-pointer">
+          Live JSON Preview
+        </button>
+        <button type="button" id="tabImportBtn" class="px-3.5 py-2 text-xs font-semibold rounded-t-xl text-slate-600 hover:text-slate-900 cursor-pointer">
+          Import / Restore JSON
+        </button>
+      </div>
+
+      <!-- Tab 1: Live JSON Preview & Export -->
+      <div id="tabInspectPanel" class="p-5 overflow-y-auto flex-1 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-500">Schema v1.0 • Auto-synced with <code class="text-slate-700">localStorage</code></span>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              id="copyJsonBtn"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition cursor-pointer"
+            >
+              Copy JSON
+            </button>
+            <button
+              type="button"
+              id="downloadJsonBtn"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white transition cursor-pointer"
+            >
+              Download .json
+            </button>
+          </div>
+        </div>
+        <pre id="liveJsonCode" class="p-4 rounded-xl bg-slate-950 text-sky-200 font-mono text-xs overflow-x-auto max-h-80 leading-relaxed"></pre>
+      </div>
+
+      <!-- Tab 2: Import JSON (File Upload or Paste) -->
+      <div id="tabImportPanel" class="p-5 overflow-y-auto flex-1 space-y-4 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-semibold cursor-pointer transition">
+            <span>Upload .json File</span>
+            <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+          </label>
+
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+            <input type="checkbox" id="mergeImportCheckbox" checked class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+            <span>Merge with existing entries (uncheck to replace all)</span>
+          </label>
+        </div>
+
+        <div>
+          <label for="importJsonTextarea" class="block text-xs font-semibold text-slate-700 mb-1.5">
+            Paste JSON payload (HydroLog export object or array of entries)
+          </label>
+          <textarea
+            id="importJsonTextarea"
+            rows="9"
+            placeholder='{"version":"1.0","entries":[...]}'
+            class="w-full p-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white font-mono text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          ></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2">
+          <button
+            type="button"
+            id="applyImportBtn"
+            class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-sm transition cursor-pointer"
+          >
+            Apply JSON Import
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal (Clear All or Delete Entry) -->
+  <div id="confirmModalBackdrop" class="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-5 space-y-4">
+      <div>
+        <h3 id="confirmTitle" class="text-base font-bold text-slate-900">Confirm Action</h3>
+        <p id="confirmMessage" class="text-xs text-slate-600 mt-1 leading-relaxed"></p>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button
+          type="button"
+          id="confirmCancelBtn"
+          class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          id="confirmProceedBtn"
+          class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+        >
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * HydroLog — Local Water Usage Tracker
+     * Self-contained application using localStorage and JSON export/import.
+     * Internal canonical volume unit is US Gallons (gal).
+     * 1 US Gallon = 3.785411784 Liters.
+     */
+
+    const STORAGE_KEY = 'hydrolog_water_tracker_v1';
+    const LITERS_PER_GALLON = 3.785411784;
+    const OUNCES_PER_GALLON = 128;
+
+    /**
+     * Activity presets with realistic default flow rates / volumes.
+     * calculationMode:
+     *   - 'rate_minutes': volumeGal = quantityMinutes * rateGpm
+     *   - 'rate_seconds': volumeGal = (quantitySeconds / 60) * rateGpm
+     *   - 'per_unit':     volumeGal = quantityUnits * volumePerUnitGal
+     */
+    const ACTIVITY_PRESETS = [
+      {
+        id: 'shower',
+        name: 'Showering',
+        icon: '🚿',
+        accent: 'sky',
+        calculationMode: 'rate_minutes',
+        defaultQuantity: 8,
+        quantityLabel: 'Duration (minutes)',
+        quantityUnit: 'min',
+        defaultRateGal: 2.0,
+        rateLabel: 'Flow Rate (GPM)',
+        rateUnitGal: 'GPM',
+        rateUnitL: 'L/min',
+        description: 'Standard WaterSense showerhead (~2.0 GPM)'
+      },
+      {
+        id: 'dishes',
+        name: 'Faucet — Washing Dishes',
+        shortName: 'Washing Dishes',
+        icon: '🍽️',
+        accent: 'cyan',
+        calculationMode: 'rate_minutes',
+        defaultQuantity: 5,
+        quantityLabel: 'Duration (minutes)',
+        quantityUnit: 'min',
+        defaultRateGal: 1.5,
+        rateLabel: 'Flow Rate (GPM)',
+        rateUnitGal: 'GPM',
+        rateUnitL: 'L/min',
+        description: 'Kitchen faucet flow (~1.5 GPM)'
+      },
+      {
+        id: 'hands',
+        name: 'Faucet — Washing Hands',
+        shortName: 'Washing Hands',
+        icon: '🧼',
+        accent: 'teal',
+        calculationMode: 'rate_seconds',
+        defaultQuantity: 25,
+        quantityLabel: 'Duration (seconds)',
+        quantityUnit: 'sec',
+        defaultRateGal: 1.5,
+        rateLabel: 'Flow Rate (GPM)',
+        rateUnitGal: 'GPM',
+        rateUnitL: 'L/min',
+        description: 'Bathroom faucet flow (~1.5 GPM)'
+      },
+      {
+        id: 'toilet',
+        name: 'Toilet Flush',
+        icon: '🚽',
+        accent: 'indigo',
+        calculationMode: 'per_unit',
+        defaultQuantity: 1,
+        quantityLabel: 'Number of Flushes',
+        quantityUnit: 'flushes',
+        defaultRateGal: 1.6,
+        rateLabel: 'Volume per Flush (GPF)',
+        rateUnitGal: 'GPF',
+        rateUnitL: 'L/flush',
+        description: 'High-efficiency toilet (~1.6 GPF)'
+      },
+      {
+        id: 'boiling',
+        name: 'Boiling Water',
+        icon: '🍲',
+        accent: 'amber',
+        calculationMode: 'per_unit',
+        defaultQuantity: 1,
+        quantityLabel: 'Pots / Batches',
+        quantityUnit: 'batches',
+        defaultRateGal: 0.5,
+        rateLabel: 'Volume per Batch (gal)',
+        rateUnitGal: 'gal/batch',
+        rateUnitL: 'L/batch',
+        description: 'Pot or kettle batch (~0.5 gal / ~1.9 L)'
+      },
+      {
+        id: 'drinking',
+        name: 'Drinking Water',
+        icon: '🥛',
+        accent: 'emerald',
+        calculationMode: 'per_unit',
+        defaultQuantity: 1,
+        quantityLabel: 'Glasses / Cups',
+        quantityUnit: 'glasses',
+        defaultRateGal: 8 / OUNCES_PER_GALLON, // 8 oz = 0.0625 gal (~0.237 L)
+        rateLabel: 'Volume per Glass (gal)',
+        rateUnitGal: 'gal/glass',
+        rateUnitL: 'L/glass',
+        description: '8 fl oz glass (~0.0625 gal / ~0.24 L)'
+      }
+    ];
+
+    /**
+     * Application State
+     */
+    let appState = {
+      version: '1.0',
+      displayUnit: 'GAL', // 'GAL' | 'L'
+      dailyGoalGal: 50, // Typical per-person daily benchmark (~50 gal / ~189 L)
+      breakdownScope: 'ALL', // 'ALL' | 'TODAY'
+      filterCategory: 'ALL',
+      entries: []
+    };
+
+    let pendingConfirmCallback = null;
+
+    // --- Unit Conversion & Formatting Helpers ---
+
+    function galToL(gal) {
+      return gal * LITERS_PER_GALLON;
+    }
+
+    function lToGal(liters) {
+      return liters / LITERS_PER_GALLON;
+    }
+
+    function toDisplayVolume(gal) {
+      return appState.displayUnit === 'L' ? galToL(gal) : gal;
+    }
+
+    function fromDisplayVolume(val) {
+      return appState.displayUnit === 'L' ? lToGal(val) : val;
+    }
+
+    function formatVolume(gal, decimals = 2) {
+      const val = toDisplayVolume(gal);
+      const unitLabel = appState.displayUnit === 'L' ? 'L' : 'gal';
+      return `${val.toFixed(decimals)} ${unitLabel}`;
+    }
+
+    function formatNumber(num, decimals = 2) {
+      if (!Number.isFinite(num)) return '0';
+      const rounded = Number(num.toFixed(decimals));
+      return String(rounded);
+    }
+
+    function getPresetById(id) {
+      return ACTIVITY_PRESETS.find(p => p.id === id) || ACTIVITY_PRESETS[0];
+    }
+
+    function getLocalDateKey(isoOrDate) {
+      const d = new Date(isoOrDate);
+      if (Number.isNaN(d.getTime())) return '';
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    function getTodayDateKey() {
+      return getLocalDateKey(new Date());
+    }
+
+    function toDatetimeLocalValue(date = new Date()) {
+      const d = new Date(date);
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function formatTimestampFriendly(isoString) {
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return 'Unknown time';
+      return d.toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    /**
+     * Calculate water volume in US Gallons for a given preset, quantity, and rate (in GPM or gal/unit).
+     */
+    function calculateVolumeGallons(preset, quantity, rateGal) {
+      const q = Math.max(0, Number(quantity) || 0);
+      const r = Math.max(0, Number(rateGal) || 0);
+      if (preset.calculationMode === 'rate_minutes') {
+        return q * r;
+      }
+      if (preset.calculationMode === 'rate_seconds') {
+        return (q / 60) * r;
+      }
+      // per_unit
+      return q * r;
+    }
+
+    // --- Storage & Seed Data ---
+
+    function createSampleEntries() {
+      const now = new Date();
+      const makeTimeOffset = (minsAgo) => new Date(now.getTime() - minsAgo * 60000).toISOString();
+
+      const rawSamples = [
+        { presetId: 'shower', quantity: 7, rateGal: 2.0, timestamp: makeTimeOffset(195), notes: 'Morning shower' },
+        { presetId: 'toilet', quantity: 2, rateGal: 1.6, timestamp: makeTimeOffset(170), notes: 'Morning flushes' },
+        { presetId: 'drinking', quantity: 3, rateGal: 8 / OUNCES_PER_GALLON, timestamp: makeTimeOffset(120), notes: '3 glasses of water' },
+        { presetId: 'dishes', quantity: 4, rateGal: 1.5, timestamp: makeTimeOffset(55), notes: 'Breakfast dishes & pan' },
+        { presetId: 'boiling', quantity: 1, rateGal: 0.5, timestamp: makeTimeOffset(25), notes: 'Pasta pot batch' }
+      ];
+
+      return rawSamples.map((s, idx) => {
+        const preset = getPresetById(s.presetId);
+        const volumeGal = calculateVolumeGallons(preset, s.quantity, s.rateGal);
+        return {
+          id: `entry_sample_${Date.now()}_${idx}`,
+          presetId: preset.id,
+          categoryName: preset.name,
+          calculationMode: preset.calculationMode,
+          quantity: s.quantity,
+          quantityUnit: preset.quantityUnit,
+          rateGal: Number(s.rateGal.toFixed(5)),
+          rateUnitGal: preset.rateUnitGal,
+          volumeGal: Number(volumeGal.toFixed(4)),
+          timestamp: s.timestamp,
+          notes: s.notes
+        };
+      });
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          appState.entries = createSampleEntries();
+          saveState(false);
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          appState.version = parsed.version || '1.0';
+          appState.displayUnit = parsed.displayUnit === 'L' ? 'L' : 'GAL';
+          appState.dailyGoalGal = Number(parsed.dailyGoalGal) > 0 ? Number(parsed.dailyGoalGal) : 50;
+          appState.breakdownScope = parsed.breakdownScope === 'TODAY' ? 'TODAY' : 'ALL';
+          appState.entries = Array.isArray(parsed.entries) ? parsed.entries : [];
+        }
+      } catch (err) {
+        console.error('Failed to load state from localStorage:', err);
+        showToast('Could not read saved data; starting with a clean log.', 'warning');
+        appState.entries = [];
+      }
+    }
+
+    function saveState(updateJsonPreview = true) {
+      try {
+        const payload = buildExportObject();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        if (updateJsonPreview) {
+          renderLiveJsonPreview();
+        }
+      } catch (err) {
+        console.error('Failed to save to localStorage:', err);
+        showToast('Error saving to browser localStorage.', 'error');
+      }
+    }
+
+    /**
+     * Build structured JSON export payload with summary calculations and entries.
+     */
+    function buildExportObject() {
+      const todayKey = getTodayDateKey();
+      const totalGal = appState.entries.reduce((sum, e) => sum + (Number(e.volumeGal) || 0), 0);
+      const todayGal = appState.entries
+        .filter(e => getLocalDateKey(e.timestamp) === todayKey)
+        .reduce((sum, e) => sum + (Number(e.volumeGal) || 0), 0);
+
+      return {
+        schema: 'hydrolog.water-usage.v1',
+        exportedAt: new Date().toISOString(),
+        preferences: {
+          displayUnit: appState.displayUnit,
+          dailyGoalGal: Number(appState.dailyGoalGal.toFixed(2)),
+          dailyGoalL: Number(galToL(appState.dailyGoalGal).toFixed(2))
+        },
+        summary: {
+          entryCount: appState.entries.length,
+          totalGallons: Number(totalGal.toFixed(3)),
+          totalLiters: Number(galToL(totalGal).toFixed(3)),
+          todayGallons: Number(todayGal.toFixed(3)),
+          todayLiters: Number(galToL(todayGal).toFixed(3))
+        },
+        entries: appState.entries
+      };
+    }
+
+    // --- Toast & Modal Helpers ---
+
+    let toastTimeout = null;
+    function showToast(message, type = 'info') {
+      const banner = document.getElementById('toastBanner');
+      const card = document.getElementById('toastCard');
+      const icon = document.getElementById('toastIcon');
+      const msg = document.getElementById('toastMessage');
+
+      msg.textContent = message;
+
+      card.className = 'pointer-events-auto rounded-2xl shadow-lg border px-4 py-3 flex items-start gap-3 transition';
+      if (type === 'error') {
+        card.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-900');
+        icon.innerHTML = '⚠️';
+      } else if (type === 'warning') {
+        card.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-900');
+        icon.innerHTML = '⚡';
+      } else {
+        card.classList.add('bg-white', 'border-slate-200', 'text-slate-900');
+        icon.innerHTML = '💧';
+      }
+
+      banner.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+      banner.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        hideToast();
+      }, 3200);
+    }
+
+    function hideToast() {
+      const banner = document.getElementById('toastBanner');
+      banner.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+      banner.classList.remove('opacity-100', 'translate-y-0');
+    }
+
+    function openConfirmModal({ title, message, confirmLabel = 'Confirm', onConfirm }) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      document.getElementById('confirmProceedBtn').textContent = confirmLabel;
+      pendingConfirmCallback = onConfirm;
+
+      const backdrop = document.getElementById('confirmModalBackdrop');
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      pendingConfirmCallback = null;
+      const backdrop = document.getElementById('confirmModalBackdrop');
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    }
+
+    // --- Form & Preset Rendering ---
+
+    function renderPresetGrid() {
+      const grid = document.getElementById('presetGrid');
+      const selectedId = document.getElementById('selectedPresetId').value;
+
+      grid.innerHTML = ACTIVITY_PRESETS.map(preset => {
+        const isSelected = preset.id === selectedId;
+        const label = preset.shortName || preset.name;
+        const badgeText = preset.calculationMode === 'rate_minutes' || preset.calculationMode === 'rate_seconds'
+          ? `${formatNumber(preset.defaultRateGal)} GPM`
+          : `${formatNumber(toDisplayVolume(preset.defaultRateGal), 3)} ${appState.displayUnit === 'L' ? 'L' : 'gal'}`;
+
+        return `
+          <button
+            type="button"
+            data-preset-id="${preset.id}"
+            class="preset-card text-left p-3 rounded-xl border transition cursor-pointer flex items-start gap-2.5 ${
+              isSelected
+                ? 'border-sky-500 bg-sky-50/90 ring-2 ring-sky-500/20 shadow-xs'
+                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+            }"
+          >
+            <span class="text-xl leading-none mt-0.5 shrink-0">${preset.icon}</span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-slate-900 truncate">${label}</div>
+              <div class="text-[11px] font-medium ${isSelected ? 'text-sky-700' : 'text-slate-500'} mt-0.5">${badgeText}</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.preset-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectPreset(btn.dataset.presetId, true);
+        });
+      });
+    }
+
+    /**
+     * Select a preset and optionally populate default quantity & rate.
+     */
+    function selectPreset(presetId, applyDefaults = true) {
+      const preset = getPresetById(presetId);
+      document.getElementById('selectedPresetId').value = preset.id;
+      document.getElementById('quantityLabel').textContent = preset.quantityLabel;
+
+      const isGal = appState.displayUnit === 'GAL';
+      if (preset.calculationMode === 'rate_minutes' || preset.calculationMode === 'rate_seconds') {
+        document.getElementById('rateLabel').textContent = isGal
+          ? `${preset.rateLabel}`
+          : `Flow Rate (${preset.rateUnitL})`;
+      } else {
+        document.getElementById('rateLabel').textContent = isGal
+          ? preset.rateLabel
+          : `Volume per Batch/Glass (${isGal ? 'gal' : 'L'})`;
+      }
+
+      if (applyDefaults) {
+        document.getElementById('quantityInput').value = String(preset.defaultQuantity);
+        const displayedRate = isGal ? preset.defaultRateGal : galToL(preset.defaultRateGal);
+        document.getElementById('rateInput').value = formatNumber(displayedRate, 4);
+      }
+
+      renderPresetGrid();
+      updateLiveCalculationPreview();
+    }
+
+    /**
+     * Read current rate input and convert back to canonical US Gallons rate (GPM or gal/unit).
+     */
+    function getFormRateInGallons() {
+      const rawRate = parseFloat(document.getElementById('rateInput').value);
+      if (!Number.isFinite(rawRate) || rawRate <= 0) return 0;
+      return appState.displayUnit === 'L' ? lToGal(rawRate) : rawRate;
+    }
+
+    function updateLiveCalculationPreview() {
+      const preset = getPresetById(document.getElementById('selectedPresetId').value);
+      const quantity = parseFloat(document.getElementById('quantityInput').value) || 0;
+      const rateInputVal = parseFloat(document.getElementById('rateInput').value) || 0;
+      const rateGal = getFormRateInGallons();
+
+      const volumeGal = calculateVolumeGallons(preset, quantity, rateGal);
+      const volumeL = galToL(volumeGal);
+
+      const primaryVal = appState.displayUnit === 'L' ? volumeL : volumeGal;
+      const secondaryVal = appState.displayUnit === 'L' ? volumeGal : volumeL;
+      const primaryUnit = appState.displayUnit === 'L' ? 'L' : 'gal';
+      const secondaryUnit = appState.displayUnit === 'L' ? 'gal' : 'L';
+
+      document.getElementById('calcPrimaryOutput').textContent = `${primaryVal.toFixed(2)} ${primaryUnit}`;
+      document.getElementById('calcSecondaryOutput').textContent = `${secondaryVal.toFixed(2)} ${secondaryUnit}`;
+
+      const unitAbbr = appState.displayUnit === 'L'
+        ? (preset.calculationMode === 'per_unit' ? 'L' : 'L/min')
+        : (preset.calculationMode === 'per_unit' ? 'gal' : 'GPM');
+
+      if (preset.calculationMode === 'rate_seconds') {
+        document.getElementById('calcFormulaText').textContent =
+          `(${formatNumber(quantity, 2)} sec ÷ 60) × ${formatNumber(rateInputVal, 3)} ${unitAbbr}`;
+      } else {
+        document.getElementById('calcFormulaText').textContent =
+          `${formatNumber(quantity, 2)} ${preset.quantityUnit} × ${formatNumber(rateInputVal, 3)} ${unitAbbr}`;
+      }
+    }
+
+    function resetFormToNew() {
+      document.getElementById('editingEntryId').value = '';
+      document.getElementById('formHeading').textContent = 'Log Water Activity';
+      document.getElementById('submitBtnText').textContent = 'Save Activity to Log';
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+      document.getElementById('notesInput').value = '';
+      document.getElementById('timestampInput').value = toDatetimeLocalValue(new Date());
+      selectPreset(document.getElementById('selectedPresetId').value || 'shower', true);
+    }
+
+    function startEditEntry(entryId) {
+      const entry = appState.entries.find(e => e.id === entryId);
+      if (!entry) return;
+
+      const preset = getPresetById(entry.presetId);
+      document.getElementById('editingEntryId').value = entry.id;
+      document.getElementById('formHeading').textContent = 'Edit Logged Activity';
+      document.getElementById('submitBtnText').textContent = 'Update Activity';
+      document.getElementById('cancelEditBtn').classList.remove('hidden');
+
+      selectPreset(preset.id, false);
+      document.getElementById('quantityInput').value = String(entry.quantity);
+
+      const rateDisplay = appState.displayUnit === 'L' ? galToL(entry.rateGal) : entry.rateGal;
+      document.getElementById('rateInput').value = formatNumber(rateDisplay, 4);
+      document.getElementById('timestampInput').value = toDatetimeLocalValue(entry.timestamp);
+      document.getElementById('notesInput').value = entry.notes || '';
+
+      updateLiveCalculationPreview();
+      document.getElementById('activityForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // --- Dashboard KPIs, Breakdown & Log Rendering ---
+
+    function renderAll() {
+      renderUnitButtons();
+      renderKPIs();
+      renderBreakdown();
+      renderFilterOptions();
+      renderActivityTable();
+      renderLiveJsonPreview();
+    }
+
+    function renderUnitButtons() {
+      const galBtn = document.getElementById('unitGalBtn');
+      const lBtn = document.getElementById('unitLBtn');
+      const isL = appState.displayUnit === 'L';
+
+      galBtn.className = isL
+        ? 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900'
+        : 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer bg-white text-sky-700 shadow-sm';
+
+      lBtn.className = isL
+        ? 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer bg-white text-sky-700 shadow-sm'
+        : 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900';
+
+      // Sync daily goal input value with current display unit
+      const goalInput = document.getElementById('dailyGoalInput');
+      const goalVal = isL ? galToL(appState.dailyGoalGal) : appState.dailyGoalGal;
+      goalInput.value = String(Math.round(goalVal * 10) / 10);
+      document.getElementById('goalUnitLabel').textContent = isL ? 'L' : 'gal';
+
+      // Refresh preset labels & rate input when unit changes
+      const currentRateGal = getFormRateInGallons();
+      selectPreset(document.getElementById('selectedPresetId').value, false);
+      if (currentRateGal > 0) {
+        const convertedRate = isL ? galToL(currentRateGal) : currentRateGal;
+        document.getElementById('rateInput').value = formatNumber(convertedRate, 4);
+      }
+      updateLiveCalculationPreview();
+    }
+
+    function renderKPIs() {
+      const unitLabel = appState.displayUnit === 'L' ? 'L' : 'gal';
+      const todayKey = getTodayDateKey();
+
+      const todayEntries = appState.entries.filter(e => getLocalDateKey(e.timestamp) === todayKey);
+      const todayGal = todayEntries.reduce((sum, e) => sum + (Number(e.volumeGal) || 0), 0);
+      const totalGal = appState.entries.reduce((sum, e) => sum + (Number(e.volumeGal) || 0), 0);
+
+      document.getElementById('kpiTodayVolume').textContent = toDisplayVolume(todayGal).toFixed(1);
+      document.getElementById('kpiTodayUnit').textContent = unitLabel;
+      document.getElementById('kpiTodaySub').textContent =
+        `${todayEntries.length} ${todayEntries.length === 1 ? 'activity' : 'activities'} logged today`;
+
+      document.getElementById('kpiTotalVolume').textContent = toDisplayVolume(totalGal).toFixed(1);
+      document.getElementById('kpiTotalUnit').textContent = unitLabel;
+      document.getElementById('kpiTotalEntries').textContent =
+        `${appState.entries.length} total logged ${appState.entries.length === 1 ? 'entry' : 'entries'}`;
+
+      // Daily Goal Progress
+      const goalGal = Math.max(0.1, appState.dailyGoalGal);
+      const pct = Math.min(999, Math.round((todayGal / goalGal) * 100));
+      const barPct = Math.min(100, (todayGal / goalGal) * 100);
+
+      document.getElementById('kpiGoalPercent').textContent = `${pct}%`;
+      const goalBar = document.getElementById('kpiGoalBar');
+      const goalStatus = document.getElementById('kpiGoalStatus');
+      goalBar.style.width = `${barPct}%`;
+
+      if (todayGal > goalGal) {
+        goalBar.className = 'h-full bg-amber-500 rounded-full transition-all duration-300';
+        goalStatus.textContent = 'Above target';
+        goalStatus.className = 'text-xs font-medium text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full';
+      } else {
+        goalBar.className = 'h-full bg-sky-500 rounded-full transition-all duration-300';
+        goalStatus.textContent = 'On track';
+        goalStatus.className = 'text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full';
+      }
+
+      // Top Category (based on active breakdown scope)
+      const scopeEntries = appState.breakdownScope === 'TODAY' ? todayEntries : appState.entries;
+      const scopeTotal = scopeEntries.reduce((sum, e) => sum + (Number(e.volumeGal) || 0), 0);
+
+      if (scopeEntries.length === 0 || scopeTotal <= 0) {
+        document.getElementById('kpiTopCategory').textContent = '—';
+        document.getElementById('kpiTopShare').textContent = 'Log an activity to see breakdown';
+      } else {
+        const totalsByPreset = {};
+        scopeEntries.forEach(e => {
+          totalsByPreset[e.presetId] = (totalsByPreset[e.presetId] || 0) + (Number(e.volumeGal) || 0);
+        });
+        const [topId, topVol] = Object.entries(totalsByPreset).sort((a, b) => b[1] - a[1])[0];
+        const preset = getPresetById(topId);
+        const share = Math.round((topVol / scopeTotal) * 100);
+        document.getElementById('kpiTopCategory').textContent = `${preset.icon} ${preset.shortName || preset.name}`;
+        document.getElementById('kpiTopShare').textContent = `${formatVolume(topVol, 1)} (${share}% of ${appState.breakdownScope === 'TODAY' ? 'today' : 'total'})`;
+      }
+    }
+
+    function renderBreakdown() {
+      const container = document.getElementById('breakdownContainer');
+      const allBtn = document.getElementById('scopeAllBtn');
+      const todayBtn = document.getElementById('scopeTodayBtn');
+
+      const isToday = appState.breakdownScope === 'TODAY';
+      allBtn.className = isToday
+        ? 'px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer'
+        : 'px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-sm cursor-pointer';
+      todayBtn.className = isToday
+        ? 'px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-sm cursor-pointer'
+        : 'px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer';
+
+      const todayKey = getTodayDateKey();
+      const entries = isToday
+        ? appState.entries.filter(e => getLocalDateKey(e.timestamp) === todayKey)
+        : appState.entries;
+
+      const totalGal = entries.reduce((sum, e) => sum + (Number(e.volumeGal) || 0), 0);
+
+      const barColorMap = {
+        sky: 'bg-sky-500',
+        cyan: 'bg-cyan-500',
+        teal: 'bg-teal-500',
+        indigo: 'bg-indigo-500',
+        amber: 'bg-amber-500',
+        emerald: 'bg-emerald-500'
+      };
+
+      container.innerHTML = ACTIVITY_PRESETS.map(preset => {
+        const catGal = entries
+          .filter(e => e.presetId === preset.id)
+          .reduce((sum, e) => sum + (Number(e.volumeGal) || 0), 0);
+        const pct = totalGal > 0 ? (catGal / totalGal) * 100 : 0;
+        const barColor = barColorMap[preset.accent] || 'bg-sky-500';
+
+        return `
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+                <span>${preset.icon}</span>
+                <span>${preset.name}</span>
+              </span>
+              <span class="font-medium text-slate-600 tabular-nums">
+                ${formatVolume(catGal, 2)} <span class="text-slate-400">(${pct.toFixed(0)}%)</span>
+              </span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="${barColor} h-full rounded-full transition-all duration-300" style="width: ${pct.toFixed(1)}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderFilterOptions() {
+      const select = document.getElementById('filterCategorySelect');
+      const currentVal = appState.filterCategory;
+
+      select.innerHTML = `<option value="ALL">All Categories</option>` + ACTIVITY_PRESETS.map(p =>
+        `<option value="${p.id}" ${currentVal === p.id ? 'selected' : ''}>${p.icon} ${p.shortName || p.name}</option>`
+      ).join('');
+    }
+
+    function renderActivityTable() {
+      const tbody = document.getElementById('activityTableBody');
+      const emptyState = document.getElementById('emptyLogState');
+
+      const filtered = appState.entries
+        .filter(e => appState.filterCategory === 'ALL' || e.presetId === appState.filterCategory)
+        .slice()
+        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      tbody.innerHTML = filtered.map(entry => {
+        const preset = getPresetById(entry.presetId);
+        const isL = appState.displayUnit === 'L';
+        const rateDisp = isL ? galToL(entry.rateGal) : entry.rateGal;
+        const rateUnitDisp = isL
+          ? (entry.calculationMode === 'per_unit' ? 'L/unit' : 'L/min')
+          : entry.rateUnitGal;
+
+        const safeNotes = entry.notes
+          ? `<div class="text-xs text-slate-500 truncate max-w-[200px]" title="${escapeHtml(entry.notes)}">${escapeHtml(entry.notes)}</div>`
+          : '';
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 pr-3">
+              <div class="flex items-center gap-2.5">
+                <span class="text-lg leading-none">${preset.icon}</span>
+                <div class="min-w-0">
+                  <div class="font-semibold text-slate-900 truncate">${escapeHtml(entry.categoryName || preset.name)}</div>
+                  ${safeNotes}
+                </div>
+              </div>
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap">
+              <div class="text-xs font-semibold text-slate-800">${formatNumber(entry.quantity, 2)} ${escapeHtml(entry.quantityUnit)}</div>
+              <div class="text-[11px] text-slate-400">@ ${formatNumber(rateDisp, 3)} ${escapeHtml(rateUnitDisp)}</div>
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap">
+              <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200/70 tabular-nums">
+                ${formatVolume(Number(entry.volumeGal) || 0, 2)}
+              </span>
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap text-xs text-slate-500">
+              ${formatTimestampFriendly(entry.timestamp)}
+            </td>
+            <td class="py-3 pl-3 text-right whitespace-nowrap">
+              <button
+                type="button"
+                data-edit-id="${entry.id}"
+                class="edit-entry-btn px-2 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-sky-700 hover:bg-sky-50 transition cursor-pointer"
+                title="Edit entry"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                data-delete-id="${entry.id}"
+                class="delete-entry-btn px-2 py-1 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer ml-1"
+                title="Delete entry"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.edit-entry-btn').forEach(btn => {
+        btn.addEventListener('click', () => startEditEntry(btn.dataset.editId));
+      });
+
+      tbody.querySelectorAll('.delete-entry-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.deleteId;
+          openConfirmModal({
+            title: 'Delete Activity Entry',
+            message: 'Are you sure you want to remove this logged water activity?',
+            confirmLabel: 'Delete',
+            onConfirm: () => {
+              appState.entries = appState.entries.filter(e => e.id !== id);
+              saveState();
+              renderAll();
+              showToast('Activity entry deleted.');
+            }
+          });
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // --- JSON Export, Import & Modal Logic ---
+
+    function renderLiveJsonPreview() {
+      const codeEl = document.getElementById('liveJsonCode');
+      if (!codeEl) return;
+      codeEl.textContent = JSON.stringify(buildExportObject(), null, 2);
+    }
+
+    function downloadJsonFile() {
+      try {
+        const jsonStr = JSON.stringify(buildExportObject(), null, 2);
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const dateStamp = getTodayDateKey() || 'export';
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `hydrolog-water-usage-${dateStamp}.json`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast('JSON file downloaded.');
+      } catch (err) {
+        console.error('Export error:', err);
+        showToast('Failed to download JSON file.', 'error');
+      }
+    }
+
+    function copyJsonToClipboard() {
+      try {
+        const jsonStr = JSON.stringify(buildExportObject(), null, 2);
+        const textarea = document.createElement('textarea');
+        textarea.value = jsonStr;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        showToast('JSON copied to clipboard.');
+      } catch (err) {
+        console.error('Copy failed:', err);
+        showToast('Could not copy JSON to clipboard.', 'error');
+      }
+    }
+
+    /**
+     * Normalize imported entries from either a HydroLog export object or a raw array.
+     */
+    function parseImportedEntries(parsed) {
+      const rawList = Array.isArray(parsed)
+        ? parsed
+        : (parsed && Array.isArray(parsed.entries) ? parsed.entries : null);
+
+      if (!rawList) {
+        throw new Error('JSON must be an array of entries or an object containing an "entries" array.');
+      }
+
+      const normalized = [];
+      for (const item of rawList) {
+        if (!item || typeof item !== 'object') continue;
+        const preset = getPresetById(item.presetId || 'shower');
+        const quantity = Number(item.quantity);
+        const validQty = Number.isFinite(quantity) && quantity > 0 ? quantity : preset.defaultQuantity;
+
+        let rateGal = Number(item.rateGal);
+        if (!Number.isFinite(rateGal) || rateGal <= 0) {
+          if (Number.isFinite(Number(item.rateLiters)) && Number(item.rateLiters) > 0) {
+            rateGal = lToGal(Number(item.rateLiters));
+          } else {
+            rateGal = preset.defaultRateGal;
+          }
+        }
+
+        let volumeGal = Number(item.volumeGal);
+        if (!Number.isFinite(volumeGal) || volumeGal < 0) {
+          if (Number.isFinite(Number(item.volumeLiters)) && Number(item.volumeLiters) >= 0) {
+            volumeGal = lToGal(Number(item.volumeLiters));
+          } else {
+            volumeGal = calculateVolumeGallons(preset, validQty, rateGal);
+          }
+        }
+
+        const ts = item.timestamp && !Number.isNaN(new Date(item.timestamp).getTime())
+          ? new Date(item.timestamp).toISOString()
+          : new Date().toISOString();
+
+        normalized.push({
+          id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `entry_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          presetId: preset.id,
+          categoryName: typeof item.categoryName === 'string' && item.categoryName.trim() ? item.categoryName.trim() : preset.name,
+          calculationMode: preset.calculationMode,
+          quantity: Number(validQty.toFixed(3)),
+          quantityUnit: typeof item.quantityUnit === 'string' && item.quantityUnit.trim() ? item.quantityUnit.trim() : preset.quantityUnit,
+          rateGal: Number(rateGal.toFixed(5)),
+          rateUnitGal: preset.rateUnitGal,
+          volumeGal: Number(volumeGal.toFixed(4)),
+          timestamp: ts,
+          notes: typeof item.notes === 'string' ? item.notes.slice(0, 140) : ''
+        });
+      }
+
+      return normalized;
+    }
+
+    function handleApplyJsonImport() {
+      const rawText = document.getElementById('importJsonTextarea').value.trim();
+      if (!rawText) {
+        showToast('Please paste JSON or choose a .json file first.', 'warning');
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(rawText);
+        const importedEntries = parseImportedEntries(parsed);
+        const shouldMerge = document.getElementById('mergeImportCheckbox').checked;
+
+        if (parsed && !Array.isArray(parsed) && parsed.preferences) {
+          if (parsed.preferences.displayUnit === 'L' || parsed.preferences.displayUnit === 'GAL') {
+            appState.displayUnit = parsed.preferences.displayUnit;
+          }
+          if (Number(parsed.preferences.dailyGoalGal) > 0) {
+            appState.dailyGoalGal = Number(parsed.preferences.dailyGoalGal);
+          }
+        }
+
+        if (shouldMerge) {
+          const existingIds = new Set(appState.entries.map(e => e.id));
+          let addedCount = 0;
+          for (const entry of importedEntries) {
+            if (existingIds.has(entry.id)) {
+              entry.id = `${entry.id}_imp_${Math.random().toString(36).slice(2, 6)}`;
+            }
+            appState.entries.push(entry);
+            addedCount++;
+          }
+          showToast(`Merged ${addedCount} JSON ${addedCount === 1 ? 'entry' : 'entries'}.`);
+        } else {
+          appState.entries = importedEntries;
+          showToast(`Replaced log with ${importedEntries.length} JSON ${importedEntries.length === 1 ? 'entry' : 'entries'}.`);
+        }
+
+        saveState();
+        renderAll();
+        closeJsonModal();
+      } catch (err) {
+        console.error('Import error:', err);
+        showToast(err.message || 'Invalid JSON format.', 'error');
+      }
+    }
+
+    function openJsonModal(defaultTab = 'inspect') {
+      const backdrop = document.getElementById('jsonModalBackdrop');
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      switchJsonTab(defaultTab);
+      renderLiveJsonPreview();
+    }
+
+    function closeJsonModal() {
+      const backdrop = document.getElementById('jsonModalBackdrop');
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    }
+
+    function switchJsonTab(tab) {
+      const inspectBtn = document.getElementById('tabInspectBtn');
+      const importBtn = document.getElementById('tabImportBtn');
+      const inspectPanel = document.getElementById('tabInspectPanel');
+      const importPanel = document.getElementById('tabImportPanel');
+
+      if (tab === 'import') {
+        importBtn.className = 'px-3.5 py-2 text-xs font-semibold rounded-t-xl bg-white text-sky-700 border-t border-x border-slate-200 cursor-pointer';
+        inspectBtn.className = 'px-3.5 py-2 text-xs font-semibold rounded-t-xl text-slate-600 hover:text-slate-900 cursor-pointer';
+        importPanel.classList.remove('hidden');
+        inspectPanel.classList.add('hidden');
+      } else {
+        inspectBtn.className = 'px-3.5 py-2 text-xs font-semibold rounded-t-xl bg-white text-sky-700 border-t border-x border-slate-200 cursor-pointer';
+        importBtn.className = 'px-3.5 py-2 text-xs font-semibold rounded-t-xl text-slate-600 hover:text-slate-900 cursor-pointer';
+        inspectPanel.classList.remove('hidden');
+        importPanel.classList.add('hidden');
+      }
+    }
+
+    // --- Event Listeners Wiring ---
+
+    function bindEvents() {
+      // Unit toggle
+      document.getElementById('unitGalBtn').addEventListener('click', () => {
+        if (appState.displayUnit !== 'GAL') {
+          appState.displayUnit = 'GAL';
+          saveState(false);
+          renderAll();
+        }
+      });
+
+      document.getElementById('unitLBtn').addEventListener('click', () => {
+        if (appState.displayUnit !== 'L') {
+          appState.displayUnit = 'L';
+          saveState(false);
+          renderAll();
+        }
+      });
+
+      // Daily goal input
+      document.getElementById('dailyGoalInput').addEventListener('change', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!Number.isFinite(val) || val <= 0) {
+          showToast('Daily goal must be greater than 0.', 'warning');
+          renderUnitButtons();
+          return;
+        }
+        appState.dailyGoalGal = appState.displayUnit === 'L' ? lToGal(val) : val;
+        saveState();
+        renderKPIs();
+      });
+
+      // Breakdown scope toggle
+      document.getElementById('scopeAllBtn').addEventListener('click', () => {
+        appState.breakdownScope = 'ALL';
+        saveState(false);
+        renderKPIs();
+        renderBreakdown();
+      });
+
+      document.getElementById('scopeTodayBtn').addEventListener('click', () => {
+        appState.breakdownScope = 'TODAY';
+        saveState(false);
+        renderKPIs();
+        renderBreakdown();
+      });
+
+      // Live calculation updates on quantity or rate change
+      document.getElementById('quantityInput').addEventListener('input', updateLiveCalculationPreview);
+      document.getElementById('rateInput').addEventListener('input', updateLiveCalculationPreview);
+
+      // Cancel edit
+      document.getElementById('cancelEditBtn').addEventListener('click', () => {
+        resetFormToNew();
+      });
+
+      // Submit form (Add or Update entry)
+      document.getElementById('activityForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const preset = getPresetById(document.getElementById('selectedPresetId').value);
+        const quantity = parseFloat(document.getElementById('quantityInput').value);
+        const rateGal = getFormRateInGallons();
+        const tsRaw = document.getElementById('timestampInput').value;
+        const notes = document.getElementById('notesInput').value.trim();
+        const editingId = document.getElementById('editingEntryId').value;
+
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+          showToast('Please enter a valid positive quantity or duration.', 'warning');
+          return;
+        }
+        if (!Number.isFinite(rateGal) || rateGal <= 0) {
+          showToast('Please enter a valid positive flow rate or volume.', 'warning');
+          return;
+        }
+
+        const isoTimestamp = tsRaw && !Number.isNaN(new Date(tsRaw).getTime())
+          ? new Date(tsRaw).toISOString()
+          : new Date().toISOString();
+
+        const volumeGal = calculateVolumeGallons(preset, quantity, rateGal);
+
+        if (editingId) {
+          const idx = appState.entries.findIndex(item => item.id === editingId);
+          if (idx !== -1) {
+            appState.entries[idx] = {
+              ...appState.entries[idx],
+              presetId: preset.id,
+              categoryName: preset.name,
+              calculationMode: preset.calculationMode,
+              quantity: Number(quantity.toFixed(3)),
+              quantityUnit: preset.quantityUnit,
+              rateGal: Number(rateGal.toFixed(5)),
+              rateUnitGal: preset.rateUnitGal,
+              volumeGal: Number(volumeGal.toFixed(4)),
+              timestamp: isoTimestamp,
+              notes
+            };
+            saveState();
+            renderAll();
+            resetFormToNew();
+            showToast('Activity entry updated.');
+          }
+        } else {
+          const newEntry = {
+            id: `entry_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            presetId: preset.id,
+            categoryName: preset.name,
+            calculationMode: preset.calculationMode,
+            quantity: Number(quantity.toFixed(3)),
+            quantityUnit: preset.quantityUnit,
+            rateGal: Number(rateGal.toFixed(5)),
+            rateUnitGal: preset.rateUnitGal,
+            volumeGal: Number(volumeGal.toFixed(4)),
+            timestamp: isoTimestamp,
+            notes
+          };
+          appState.entries.push(newEntry);
+          saveState();
+          renderAll();
+          resetFormToNew();
+          showToast(`Logged ${preset.shortName || preset.name} (${formatVolume(volumeGal, 2)}).`);
+        }
+      });
+
+      // Category filter
+      document.getElementById('filterCategorySelect').addEventListener('change', (e) => {
+        appState.filterCategory = e.target.value;
+        renderActivityTable();
+      });
+
+      // Clear all button
+      document.getElementById('clearAllBtn').addEventListener('click', () => {
+        if (appState.entries.length === 0) {
+          showToast('Activity log is already empty.');
+          return;
+        }
+        openConfirmModal({
+          title: 'Clear All Logged Activities',
+          message: 'This will permanently delete all saved water usage entries from local storage. Consider exporting a JSON backup first.',
+          confirmLabel: 'Clear All',
+          onConfirm: () => {
+            appState.entries = [];
+            saveState();
+            renderAll();
+            showToast('All logged activities cleared.');
+          }
+        });
+      });
+
+      // Confirmation modal controls
+      document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirmModal);
+      document.getElementById('confirmProceedBtn').addEventListener('click', () => {
+        if (typeof pendingConfirmCallback === 'function') {
+          pendingConfirmCallback();
+        }
+        closeConfirmModal();
+      });
+
+      // Toast close
+      document.getElementById('toastCloseBtn').addEventListener('click', hideToast);
+
+      // JSON Drawer / Modal controls
+      document.getElementById('openJsonDrawerBtn').addEventListener('click', () => openJsonModal('inspect'));
+      document.getElementById('closeJsonModalBtn').addEventListener('click', closeJsonModal);
+      document.getElementById('jsonModalBackdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'jsonModalBackdrop') closeJsonModal();
+      });
+      document.getElementById('tabInspectBtn').addEventListener('click', () => switchJsonTab('inspect'));
+      document.getElementById('tabImportBtn').addEventListener('click', () => switchJsonTab('import'));
+      document.getElementById('quickExportBtn').addEventListener('click', downloadJsonFile);
+      document.getElementById('downloadJsonBtn').addEventListener('click', downloadJsonFile);
+      document.getElementById('copyJsonBtn').addEventListener('click', copyJsonToClipboard);
+      document.getElementById('applyImportBtn').addEventListener('click', handleApplyJsonImport);
+
+      document.getElementById('importFileInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          document.getElementById('importJsonTextarea').value = String(ev.target.result || '');
+          showToast(`Loaded "${file.name}" into import box.`);
+        };
+        reader.onerror = () => {
+          showToast('Could not read selected file.', 'error');
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+    }
+
+    // --- Initialization ---
+    document.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      bindEvents();
+      document.getElementById('timestampInput').value = toDatetimeLocalValue(new Date());
+      selectPreset('shower', true);
+      renderAll();
+    });
+  </script>
+</body>
+</html>
